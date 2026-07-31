@@ -1,0 +1,79 @@
+name: Build and deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  DOTNET_VERSION: 10.0.x
+  PROJECT_PATH: src/MemeTokenHub.PaymentService.Api/MemeTokenHub.PaymentService.Api.csproj
+  PUBLISH_PATH: ${{ github.workspace }}/publish
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Authenticate private NuGet feed
+        run: dotnet nuget update source MemeTokenHub --username isboat --password "${{ secrets.PACKAGES_TOKEN }}" --store-password-in-clear-text
+
+      - name: Restore dependencies
+        run: dotnet restore MemeTokenHub.PaymentService.sln -p:MemeTokenHubSharedVersion=1.2.3
+
+      - name: Verify formatting
+        run: dotnet format MemeTokenHub.PaymentService.sln --no-restore --verify-no-changes
+
+      - name: Build
+        run: dotnet build MemeTokenHub.PaymentService.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test MemeTokenHub.PaymentService.sln --configuration Release --no-build --logger trx
+
+      - name: Publish application
+        run: dotnet publish ${{ env.PROJECT_PATH }} --configuration Release --no-build --output ${{ env.PUBLISH_PATH }}
+
+      - name: Upload application artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: payment-service
+          path: ${{ env.PUBLISH_PATH }}
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build-test-publish
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Download application artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: payment-service
+          path: publish
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: publish
