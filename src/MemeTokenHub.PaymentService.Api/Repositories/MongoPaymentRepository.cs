@@ -26,10 +26,22 @@ public sealed class MongoPaymentRepository(IMongoDatabase database) : IPaymentRe
 
     public async Task AddAsync(Payment payment, string idempotencyKey, CancellationToken cancellationToken)
     {
-        await payments.InsertOneAsync(payment, cancellationToken: cancellationToken);
-        await idempotency.InsertOneAsync(
-            new IdempotencyRecord { UserId = payment.UserId, Key = idempotencyKey, PaymentId = payment.PaymentId },
-            cancellationToken: cancellationToken);
+        using IClientSessionHandle session = await database.Client.StartSessionAsync(cancellationToken: cancellationToken);
+        session.StartTransaction();
+        try
+        {
+            await payments.InsertOneAsync(session, payment, cancellationToken: cancellationToken);
+            await idempotency.InsertOneAsync(
+                session,
+                new IdempotencyRecord { UserId = payment.UserId, Key = idempotencyKey, PaymentId = payment.PaymentId },
+                cancellationToken: cancellationToken);
+            await session.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            await session.AbortTransactionAsync(cancellationToken);
+            throw;
+        }
     }
 
     public async Task<(IReadOnlyCollection<Payment> Items, long Total)> GetHistoryAsync(
@@ -68,6 +80,10 @@ public sealed class MongoPaymentRepository(IMongoDatabase database) : IPaymentRe
 
             await outbox.InsertOneAsync(session, outboxMessage, cancellationToken: cancellationToken);
             await session.CommitTransactionAsync(cancellationToken);
+        }
+        catch (MongoWriteException exception) when (exception.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+        {
+            await session.AbortTransactionAsync(cancellationToken);
         }
         catch
         {

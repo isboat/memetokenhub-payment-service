@@ -43,6 +43,33 @@ public sealed class PaymentServiceTests
     }
 
     [Test]
+    public async Task CreateCheckoutAsyncReturnsStoredProviderUrlForIdempotentRetry()
+    {
+        CreateCheckoutRequest request = new() { TokenId = "token-1", Currency = "USD" };
+        Payment existingPayment = new()
+        {
+            PaymentId = "payment-1",
+            UserId = "user-1",
+            TokenId = "token-1",
+            Purpose = PaymentPurpose.TokenPurchase,
+            Amount = 10m,
+            PlatformFee = 0.5m,
+            CreatorAmount = 9.5m,
+            Currency = "USD",
+            CheckoutId = "provider-checkout-1",
+            CheckoutUrl = "https://payments.example.test/session/provider-checkout-1?token=opaque",
+            CreatedAt = now
+        };
+        paymentRepository.FindByIdempotencyKeyAsync("user-1", "retry-key", Arg.Any<CancellationToken>()).Returns(existingPayment);
+        PaymentApplicationService service = CreateService();
+
+        CheckoutResponse response = await service.CreateCheckoutAsync("user-1", request, "retry-key", CancellationToken.None);
+
+        Assert.That(response.CheckoutUrl, Is.EqualTo(new Uri(existingPayment.CheckoutUrl)));
+        await helioClient.DidNotReceiveWithAnyArgs().CreateCheckoutAsync(default!, default!, default!, default);
+    }
+
+    [Test]
     public void ConfirmPaymentAsyncRejectsInvalidWebhookSignature()
     {
         signatureVerifier.IsValid("payload", "bad-signature").Returns(false);
@@ -67,6 +94,7 @@ public sealed class PaymentServiceTests
             CreatorAmount = 4.75m,
             Currency = "USD",
             CheckoutId = "checkout-1",
+            CheckoutUrl = "https://checkout.hel.io/checkout-1",
             CreatedAt = now
         };
         signatureVerifier.IsValid("payload", "signature").Returns(true);

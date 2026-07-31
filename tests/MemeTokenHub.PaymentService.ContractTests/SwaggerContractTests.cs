@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
 
 namespace MemeTokenHub.PaymentService.ContractTests;
 
@@ -9,7 +10,8 @@ public sealed class SwaggerContractTests
     [Test]
     public async Task SwaggerDocumentContainsRequiredPaymentOperationsAndBearerScheme()
     {
-        await using WebApplicationFactory<Program> factory = new();
+        await using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder.UseEnvironment("Testing"));
         using HttpClient client = factory.CreateClient();
 
         using HttpResponseMessage response = await client.GetAsync("/swagger/v1/swagger.json");

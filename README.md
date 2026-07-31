@@ -9,6 +9,7 @@ The Payment Service is the authoritative boundary for MemeTokenHub checkouts, He
 - Verifies Helio webhook signatures before confirming a payment.
 - Stores payment history in the `MemeTokenHubPayments` MongoDB database.
 - Atomically confirms payments, creates entitlements, and records a `PaymentConfirmed` outbox event.
+- Publishes pending outbox events to Azure Service Bus with stable event identifiers and envelopes.
 - Exposes entitlement decisions for protected content.
 - Reports application and dependency health in a dashboard-friendly JSON document.
 - Publishes an OpenAPI document and interactive Swagger UI.
@@ -105,6 +106,8 @@ Swagger UI is available at `/swagger`. The OpenAPI JSON document is served at `/
 | `/api/health` | Full dashboard-oriented dependency report |
 
 The response includes overall status, total duration, and a named status/description/duration entry for each dependency.
+
+At startup, the service creates the unique and query indexes required for payment IDs, provider checkout IDs, idempotency keys, provider webhook event IDs, entitlements, history, and outbox events. MongoDB must therefore be reachable before a production instance becomes ready.
 
 ## Build, format, and test
 

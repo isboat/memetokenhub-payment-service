@@ -21,6 +21,7 @@ public sealed class Payment
     public required string Currency { get; init; }
     public PaymentStatus Status { get; private set; } = PaymentStatus.Pending;
     public required string CheckoutId { get; init; }
+    public required string CheckoutUrl { get; init; }
     public string? HelioTransactionId { get; private set; }
     public string? ReceiptUrl { get; private set; }
     public DateTimeOffset CreatedAt { get; init; }

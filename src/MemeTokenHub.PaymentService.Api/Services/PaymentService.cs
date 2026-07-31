@@ -45,6 +45,7 @@ public sealed class PaymentService(
             CreatorAmount = offer.CreatorAmount,
             Currency = offer.Currency,
             CheckoutId = checkout.CheckoutId,
+            CheckoutUrl = checkout.CheckoutUrl.AbsoluteUri,
             CreatedAt = timeProvider.GetUtcNow()
         };
         await paymentRepository.AddAsync(payment, idempotencyKey, cancellationToken);
@@ -124,7 +125,7 @@ public sealed class PaymentService(
     }
 
     private static CheckoutResponse MapExistingCheckout(Payment payment) =>
-        new(payment.PaymentId, payment.CheckoutId, new Uri($"https://checkout.hel.io/{payment.CheckoutId}"), payment.Amount, payment.Currency);
+        new(payment.PaymentId, payment.CheckoutId, new Uri(payment.CheckoutUrl), payment.Amount, payment.Currency);
 
     private static Entitlement? CreateEntitlement(Payment payment, DateTimeOffset now)
     {

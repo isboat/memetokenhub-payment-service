@@ -1,7 +1,9 @@
 using System.Net.Http.Headers;
 using Azure.Messaging.ServiceBus.Administration;
+using Azure.Messaging.ServiceBus;
 using MemeTokenHub.PaymentService.Api.Health;
 using MemeTokenHub.PaymentService.Api.Options;
+using MemeTokenHub.PaymentService.Api.Messaging;
 using MemeTokenHub.PaymentService.Api.Providers;
 using MemeTokenHub.PaymentService.Api.Repositories;
 using MemeTokenHub.PaymentService.Api.Services;
@@ -28,6 +30,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<MongoPaymentRepository>();
         services.AddScoped<IPaymentRepository>(provider => provider.GetRequiredService<MongoPaymentRepository>());
         services.AddScoped<IEntitlementRepository>(provider => provider.GetRequiredService<MongoPaymentRepository>());
+        services.AddScoped<IOutboxRepository, MongoOutboxRepository>();
+        services.AddHostedService<MongoIndexInitializer>();
         services.AddScoped<IPaymentService, Services.PaymentService>();
         services.AddScoped<IOfferService, StaticOfferService>();
         services.AddScoped<IResourceValidationService, ResourceValidationService>();
@@ -49,6 +53,9 @@ public static class ServiceCollectionExtensions
         ServiceBusOptions serviceBusOptions = configuration.GetSection(ServiceBusOptions.SectionName).Get<ServiceBusOptions>()
             ?? throw new InvalidOperationException("ServiceBus configuration is required.");
         services.AddSingleton(new ServiceBusAdministrationClient(serviceBusOptions.ConnectionString));
+        services.AddSingleton(new ServiceBusClient(serviceBusOptions.ConnectionString));
+        services.AddSingleton(provider => provider.GetRequiredService<ServiceBusClient>().CreateSender(serviceBusOptions.TopicName));
+        services.AddHostedService<OutboxPublisher>();
 
         services.AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy("Application is running."), ["self", "ready"])
