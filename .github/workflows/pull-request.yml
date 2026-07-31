@@ -1,0 +1,36 @@
+name: Pull request validation
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Authenticate private NuGet feed
+        run: dotnet nuget update source MemeTokenHub --username isboat --password "${{ secrets.PACKAGES_TOKEN }}" --store-password-in-clear-text
+
+      - name: Restore dependencies
+        run: dotnet restore MemeTokenHub.PaymentService.sln -p:MemeTokenHubSharedVersion=1.2.3
+
+      - name: Verify formatting
+        run: dotnet format MemeTokenHub.PaymentService.sln --no-restore --verify-no-changes
+
+      - name: Build
+        run: dotnet build MemeTokenHub.PaymentService.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test MemeTokenHub.PaymentService.sln --configuration Release --no-build --logger trx
